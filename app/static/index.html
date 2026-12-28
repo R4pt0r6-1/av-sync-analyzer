@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>A/V Sync Analyzer</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon" aria-hidden="true">⚡</div>
+      <div>
+        <h1>A/V Sync Analyzer</h1>
+        <p class="subtitle">Measure lip-sync offset (ms) from 60–240 fps test clips</p>
+      </div>
+    </div>
+    <button id="themeToggle" class="btn btn-ghost" type="button" title="Toggle light/dark theme">
+      <span id="themeIcon">☀️</span>
+    </button>
+  </header>
+
+  <main class="container">
+    <!-- Upload & Controls Card -->
+    <section class="card upload-card">
+      <div id="dropZone" class="drop-zone" role="button" tabindex="0" aria-label="Select or drop a video clip">
+        <input id="fileInput" type="file" accept="video/*,.mov,.mp4,.webm,.mkv" hidden />
+        <div class="drop-icon">🎬</div>
+        <div class="drop-title" id="dropTitle">Tap to choose from camera roll or drop a video</div>
+        <div class="drop-hint" id="dropHint">Supports iPhone .MOV (HEVC), .MP4, .WebM • Shoot at 60+ fps for best precision</div>
+      </div>
+
+      <details class="advanced-panel">
+        <summary>Advanced Detection Settings</summary>
+        <div class="settings-grid">
+          <label>
+            <span>Audio Sensitivity (<strong id="audioThreshVal">0.35</strong>)</span>
+            <input id="audioThresh" type="range" min="0.10" max="0.85" step="0.05" value="0.35" />
+          </label>
+          <label>
+            <span>Visual Sensitivity (<strong id="visualThreshVal">0.45</strong>)</span>
+            <input id="visualThresh" type="range" min="0.15" max="0.85" step="0.05" value="0.45" />
+          </label>
+          <label>
+            <span>Pairing Window (<strong id="windowMsVal">500</strong> ms)</span>
+            <input id="windowMs" type="range" min="150" max="1000" step="50" value="500" />
+          </label>
+          <label>
+            <span>Center ROI (<strong id="roiVal">50</strong>%)</span>
+            <input id="roiFraction" type="range" min="20" max="100" step="10" value="50" />
+          </label>
+        </div>
+      </details>
+
+      <div class="action-row">
+        <button id="analyzeBtn" class="btn btn-primary" type="button" disabled>
+          <span class="btn-label">Auto-Analyze Sync</span>
+          <span class="spinner" id="spinner" hidden></span>
+        </button>
+        <span id="statusText" class="status-text"></span>
+      </div>
+    </section>
+
+    <!-- Results Section -->
+    <section id="resultsSection" hidden>
+      <!-- Headline Result -->
+      <div id="verdictBanner" class="card verdict-card">
+        <div class="verdict-main">
+          <div class="verdict-badge" id="verdictBadge">--</div>
+          <div class="verdict-offset" id="verdictOffset">-- ms</div>
+          <div class="verdict-sub" id="verdictSub"></div>
+        </div>
+        <div class="stats-grid" id="statsGrid"></div>
+      </div>
+
+      <!-- Dual-Trace Interactive Chart -->
+      <div class="card chart-card">
+        <div class="card-header">
+          <div>
+            <h2>Visual Luminance &amp; Audio Envelope</h2>
+            <p class="hint">Amber = Visual Flash • Cyan = Audio Beep • Click chart in manual mode to override</p>
+          </div>
+          <div class="chart-controls">
+            <button id="zoomInBtn" class="btn btn-sm" type="button">Zoom +</button>
+            <button id="zoomOutBtn" class="btn btn-sm" type="button">Zoom −</button>
+            <button id="zoomResetBtn" class="btn btn-sm" type="button">Full</button>
+          </div>
+        </div>
+
+        <div class="canvas-wrap">
+          <canvas id="syncCanvas"></canvas>
+          <div id="chartTooltip" class="chart-tooltip" hidden></div>
+        </div>
+
+        <!-- Manual Override Bar -->
+        <div class="manual-bar">
+          <div class="manual-modes">
+            <button id="modeVisualBtn" class="btn btn-sm btn-outline-amber" type="button">
+              🎯 Click Chart: Set Visual
+            </button>
+            <button id="modeAudioBtn" class="btn btn-sm btn-outline-cyan" type="button">
+              🔊 Click Chart: Set Audio
+            </button>
+            <button id="clearManualBtn" class="btn btn-sm btn-ghost" type="button">Clear Manual</button>
+          </div>
+          <div id="manualReadout" class="manual-readout">
+            <span>Manual Visual: <strong id="manVisualVal">--</strong></span>
+            <span>Manual Audio: <strong id="manAudioVal">--</strong></span>
+            <span>Manual Offset: <strong id="manOffsetVal">--</strong></span>
+          </div>
+          <div class="nudge-row" id="nudgeRow" hidden>
+            <span class="nudge-label">Nudge <span id="nudgeTargetLabel">Visual</span>:</span>
+            <button class="btn btn-xs nudge-btn" data-delta="-10" type="button">−10 ms</button>
+            <button class="btn btn-xs nudge-btn" data-delta="-2" type="button">−2 ms</button>
+            <button class="btn btn-xs nudge-btn" data-delta="2" type="button">+2 ms</button>
+            <button class="btn btn-xs nudge-btn" data-delta="10" type="button">+10 ms</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Two-Column: Multi-Hit Table & Video Scrubber -->
+      <div class="two-col">
+        <div class="card">
+          <div class="card-header">
+            <h2>Detected Hits</h2>
+            <span class="hint">Tap a row to inspect</span>
+          </div>
+          <div class="table-wrap">
+            <table class="hits-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Visual</th>
+                  <th>Audio</th>
+                  <th>Offset</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody id="hitsBody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Video Frame Scrubber</h2>
+            <span id="videoTimeLabel" class="hint mono">0.0 ms</span>
+          </div>
+          <video id="videoPreview" controls playsinline muted class="video-preview"></video>
+          <div class="scrubber-controls">
+            <button id="stepBack5" class="btn btn-sm" type="button">−5f</button>
+            <button id="stepBack1" class="btn btn-sm" type="button">−1f</button>
+            <button id="stepFwd1" class="btn btn-sm" type="button">+1f</button>
+            <button id="stepFwd5" class="btn btn-sm" type="button">+5f</button>
+            <button id="setVisualFromVideo" class="btn btn-sm btn-outline-amber" type="button">
+              Set Visual Here
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- AV Tech Guidance Card -->
+      <div class="card guidance-card">
+        <h2>AV Troubleshooting Guidance</h2>
+        <ul id="guidanceList" class="guidance-list"></ul>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <span>A/V Sync Analyzer • Self-Hosted • Temp uploads are deleted immediately after analysis</span>
+  </footer>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

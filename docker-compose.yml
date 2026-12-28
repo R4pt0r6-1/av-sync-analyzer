@@ -1,0 +1,12 @@
+services:
+  av-sync-analyzer:
+    build: .
+    container_name: av-sync-analyzer
+    restart: unless-stopped
+    ports:
+      - "8095:8095"
+    environment:
+      - PORT=8095
+      - MAX_UPLOAD_MB=250
+    tmpfs:
+      - /tmp:size=512m
